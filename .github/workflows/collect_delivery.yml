@@ -1,0 +1,51 @@
+name: Collect validated delivery artifacts
+on:
+  push:
+    branches: [build/collect-delivery-artifacts]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  collect:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mobile-emulator-validation
+          path: delivery/image
+          run-id: 48721544734
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: lidar-scanner-mobile-apks
+          path: delivery/apks
+          run-id: 48721544734
+          github-token: ${{ github.token }}
+      - run: python3 -m pip install pillow
+      - name: Read screenshots and dependency lock from the validated build
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, io, json, re, zipfile
+          from pathlib import Path
+          from PIL import Image
+          p = Path('delivery/image/demo-landscape.png')
+          picture = Image.open(p).convert('RGB')
+          original = picture.size
+          picture.thumbnail((1600, 900))
+          output = io.BytesIO()
+          picture.save(output, format='JPEG', quality=92)
+          data = base64.b64encode(output.getvalue()).decode()
+          for index in range(0, len(data), 8000):
+              print('LS_IMAGE_CHUNK ' + data[index:index+8000])
+          print('LS_IMAGE_DIMENSIONS ' + json.dumps({'original':original,'documentation':picture.size}))
+          lock = Path('delivery/apks/pubspec.lock').read_bytes()
+          print('LS_LOCK_BASE64 ' + base64.b64encode(lock).decode())
+          apk = Path('delivery/apks/build/app/outputs/flutter-apk/app-release.apk')
+          with zipfile.ZipFile(apk) as archive:
+              abis = sorted(set(n.split('/')[1] for n in archive.namelist() if n.startswith('lib/') and len(n.split('/')) > 2))
+          print('LS_APK ' + json.dumps({'bytes':apk.stat().st_size,'sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'abis':abis}))
+          for report in Path('delivery/apks').rglob('index.html'):
+              text = re.sub('<[^>]+>', ' ', report.read_text())
+              print('LS_NATIVE_REPORT ' + ' '.join(text.split())[:1600])
+          PY
