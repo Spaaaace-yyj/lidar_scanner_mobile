@@ -1,4 +1,3 @@
-import "dart:ui" show FontFeature;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -243,6 +242,38 @@ class _ScannerHomeState extends State<ScannerHome> {
                   child: replayBar(),
                 ),
             ],
+            if (c.error.isEmpty && c.notice.isNotEmpty)
+              Positioned(
+                top: 66,
+                left: 12,
+                right: c.page == 'live' ? 76 : 12,
+                child: glass(
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.check_circle_outline,
+                        color: accent,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          c.notice,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '关闭提示',
+                        onPressed: () {
+                          c.notice = '';
+                          c.changed();
+                        },
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (c.error.isNotEmpty)
               Positioned(
                 top: 66,

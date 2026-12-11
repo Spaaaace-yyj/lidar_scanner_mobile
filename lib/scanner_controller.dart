@@ -18,6 +18,7 @@ class ScannerController extends ChangeNotifier {
   double usbBytes = 0;
   bool fullscreen = false, follow = false, requesting = false;
   String page = 'live';
+  String notice = '';
   final Map<int, Completer<dynamic>> _pending = {};
   StreamSubscription<dynamic>? _subscription;
   Timer? _demoTimer;
@@ -28,7 +29,20 @@ class ScannerController extends ChangeNotifier {
   bool get busy =>
       requesting || (status['operation'] ?? '').toString().isNotEmpty;
   bool get idle => linked && !active && !busy;
-  String get phase => phaseLabel(status['state'] as String? ?? 'idle');
+  String get phase {
+    final op = (status['operation'] ?? '').toString();
+    return const {
+          'export': '正在导出项目',
+          'load_pcd': '正在加载点云',
+          'open_replay': '正在打开回放',
+          'driver_start': '正在启动雷达',
+          'driver_stop': '正在停止雷达',
+          'driver_restart': '正在重启雷达',
+          'shutdown': '保存并关闭中',
+        }[op] ??
+        phaseLabel(status['state'] as String? ?? 'idle');
+  }
+
   bool get driver => status['driver_running'] == true;
   bool get lidar => status['connected'] == true;
   String get projectName => project['name'] as String? ?? '尚未选择项目';
@@ -129,6 +143,7 @@ class ScannerController extends ChangeNotifier {
   }
 
   void info(String value) {
+    notice = value;
     logs.add({'source': '手机', 'text': value});
     if (logs.length > 300) logs.removeAt(0);
     changed();
@@ -164,6 +179,7 @@ class ScannerController extends ChangeNotifier {
   Future<void> command(String method, [Json params = const {}]) async {
     requesting = true;
     error = '';
+    notice = '';
     changed();
     try {
       final result = await rpc(method, params);
@@ -221,6 +237,7 @@ class ScannerController extends ChangeNotifier {
   }
 
   void camera(String action, [Json args = const {}]) {
+    final wasFollow = follow;
     if (action == 'follow') follow = args['enabled'] == true;
     if (['fit', 'top', 'orbit', 'pan'].contains(action)) follow = false;
     native.invokeMethod<void>('camera', {'action': action, ...args}).catchError(
@@ -229,7 +246,9 @@ class ScannerController extends ChangeNotifier {
         changed();
       },
     );
-    if (action != 'orbit' && action != 'pan' && action != 'zoom') changed();
+    if (wasFollow != follow ||
+        (action != 'orbit' && action != 'pan' && action != 'zoom'))
+      changed();
   }
 
   void setPage(String value) {

@@ -25,7 +25,7 @@ class CloudRenderer(registry: TextureRegistry, private val report: (Map<String, 
     val textureId: Long get() = producer.id()
     private val thread = HandlerThread("scanner-gles").apply { start() }
     private val handler = Handler(thread.looper)
-    private val pending = AtomicReference<ByteArray?>(null)
+    private val pending = AtomicReference<Pair<Long, ByteArray>?>(null)
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var context: EGLContext = EGL14.EGL_NO_CONTEXT
     private var surface: EGLSurface = EGL14.EGL_NO_SURFACE
@@ -37,6 +37,8 @@ class CloudRenderer(registry: TextureRegistry, private val report: (Map<String, 
     private var width = 1280; private var height = 720
     private var program = 0
     private val buffers = IntArray(4)
+    @Volatile private var viewGeneration = 0L
+    private var uploadedGeneration = -1L
     private var pointCount = 0
     private var vertexBuffer: ByteBuffer = ByteBuffer.allocateDirect(16).order(ByteOrder.LITTLE_ENDIAN)
     private var yaw = .8f; private var pitch = .7f; private var distance = 16f
@@ -53,12 +55,15 @@ class CloudRenderer(registry: TextureRegistry, private val report: (Map<String, 
         producer.setSize(rw, rh)
         handler.post { width = rw; height = rh; dropSurface() }
     }
-    fun cloud(bytes: ByteArray) { if (!closed) pending.set(bytes) }
+    fun cloud(bytes: ByteArray) { if (!closed) pending.set(viewGeneration to bytes) }
     fun pause(value: Boolean) { paused = value }
     fun viewEvent(json: JSONObject) {
+        val resetGeneration = if (json.optString("event") == "view.reset") {
+            viewGeneration += 1; pending.set(null); viewGeneration
+        } else -1L
         handler.post {
             when (json.optString("event")) {
-                "view.reset" -> { pending.set(ByteArray(0)); pointCount = 0; path.clear(); pose = null; pathDirty = true }
+                "view.reset" -> { if (uploadedGeneration < resetGeneration) pointCount = 0; path.clear(); pose = null; pathDirty = true }
                 "pose" -> {
                     val a = json.getJSONObject("data").getJSONArray("pose")
                     pose = FloatArray(7) { a.getDouble(it).toFloat() }
@@ -162,7 +167,10 @@ class CloudRenderer(registry: TextureRegistry, private val report: (Map<String, 
     }
     private fun render() {
         if (!ensureSurface()) return
-        pending.getAndSet(null)?.let { data ->
+        pending.getAndSet(null)?.let { snapshot ->
+            if (snapshot.first != viewGeneration) return@let
+            val data = snapshot.second
+            uploadedGeneration = snapshot.first
             pointCount = data.size/16
             if (vertexBuffer.capacity() < data.size) vertexBuffer = ByteBuffer.allocateDirect(data.size).order(ByteOrder.LITTLE_ENDIAN)
             vertexBuffer.clear(); vertexBuffer.put(data); vertexBuffer.flip()
