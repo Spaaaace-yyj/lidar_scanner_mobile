@@ -45,7 +45,13 @@ class ScannerController extends ChangeNotifier {
 
   bool get driver => status['driver_running'] == true;
   bool get lidar => status['connected'] == true;
-  String get projectName => project['name'] as String? ?? '尚未选择项目';
+  String get projectName {
+    final path = (status['pcd_path'] ?? '').toString();
+    return path.isNotEmpty
+        ? 'PCD · ${path.split('/').last}'
+        : (project['name'] as String? ?? '尚未选择项目');
+  }
+
   bool get canStart => idle && lidar && project['status'] == 'draft';
   void changed() {
     if (!_disposed) notifyListeners();

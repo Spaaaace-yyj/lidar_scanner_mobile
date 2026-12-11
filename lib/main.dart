@@ -227,7 +227,9 @@ class _ScannerHomeState extends State<ScannerHome> {
                 Positioned.fill(child: Center(child: connectionCard())),
               Positioned(
                 left: 12,
-                bottom: c.fullscreen ? 12 : 82,
+                bottom:
+                    (c.fullscreen ? 12.0 : 82.0) +
+                    (c.replay.isNotEmpty && !c.active ? 72.0 : 0.0),
                 child: IgnorePointer(child: sceneCaption()),
               ),
               if (!c.fullscreen)
