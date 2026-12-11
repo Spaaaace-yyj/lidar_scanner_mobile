@@ -4,6 +4,10 @@
 
 配套电脑端：[Spaaaace-yyj/lidar_scanner](https://github.com/Spaaaace-yyj/lidar_scanner)。必须使用带 AOA 支持的版本。Qt 模式与手机模式互斥，电脑原有功能保留。
 
+![横屏三维界面 · Android 模拟器合成场景](docs/images/mobile-demo.jpg)
+
+软件自动验证已通过，详见 [交付记录](docs/DELIVERY.md)。[下载本版 APK 和测试报告](https://github.com/Spaaaace-yyj/lidar_scanner_mobile/actions/runs/48721544734/artifacts/16490633254)，登录 GitHub 后解压，选择 `build/app/outputs/flutter-apk/app-release.apk` 安装。截图来自软件 GPU 模拟器，真机帧率按验收清单记录。
+
 ## 功能
 
 - 雷达驱动启动、停止、手动重启；新建项目、开始建图、结束保存。
@@ -77,6 +81,7 @@ AOA 无须 USB 网络共享、ADB 转发或网络权限。开发安装可启用 
 - [横屏交互说明](docs/UX.md)
 - [配置、编译、安装与故障排查](docs/BUILD_UBUNTU.md)
 - [测试与真机验收](docs/ACCEPTANCE.md)
+- [本次交付与构建证据](docs/DELIVERY.md)
 
 界面演示：`flutter run --dart-define=SCANNER_DEMO=true`。明确标注合成数据、不连接电脑、不生成真实录包；演示不能验证 USB AOA 或建图质量。
 

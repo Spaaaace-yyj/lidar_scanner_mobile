@@ -42,3 +42,10 @@
 记录视图FPS、USB MB/s、电脑CPU、手机温度及操作响应。80k×16×4≈5.12MB/s只是预览payload预算。地图显示4Hz与屏幕重绘FPS不同；不能以4Hz地图更新推断只有4FPS。
 
 故障资料：电脑服务终端输出、项目logs/radar.log/mapper.log/recorder.log、App运行日志、`adb logcat`（先过滤个人信息）、两个仓库SHA、`lsusb -t`和Android版本。先用配套手机模式`--demo --project-root /tmp/scanner-mobile-demo`验证AOA/UI，再接真实雷达；Flutter独立DEMO不经过AOA，不能替代此步骤。
+
+
+## 本次自动验收结果
+
+2026-12-11：[手机 CI](https://github.com/Spaaaace-yyj/lidar_scanner_mobile/actions/runs/48721544734) 的分析、7 项 Flutter 测试、5 项 Kotlin 测试、模拟器原生渲染交互和 ARM64 debug/release APK 全部通过。[电脑 CI](https://github.com/Spaaaace-yyj/lidar_scanner/actions/runs/48721828822) 的 48 项后端测试、7 项环境测试、完整构建、Qt 流程和真实 Point-LIO 程序合成输入链路全部通过。
+
+交付基线、安装包校验值和截图见 [DELIVERY.md](DELIVERY.md)。H01–H14 仍用于实际小米 14 和雷达现场验收。

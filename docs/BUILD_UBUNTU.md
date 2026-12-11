@@ -56,7 +56,7 @@ flutter analyze
 flutter test
 ```
 
-`pubspec.lock` 由 `flutter pub get` 生成，项目当前仅依赖 Flutter SDK 与官方测试包。升级 Flutter 前重新执行全部测试，不在日常调试时直接 `flutter upgrade`。
+仓库包含本次通过 CI 的 `pubspec.lock`，项目仅依赖 Flutter SDK 与官方测试包；使用固定 Flutter 3.35.7 执行 `flutter pub get`。升级 Flutter 前重新执行全部测试，不在日常调试时直接 `flutter upgrade`。
 
 ## 4. 小米 14 安装
 
