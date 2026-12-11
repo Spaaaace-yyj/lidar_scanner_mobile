@@ -246,7 +246,7 @@ class CloudRenderer(registry: TextureRegistry, private val report: (Map<String, 
             val x=random.nextFloat()*12-6;val y=random.nextFloat()*10-5;val z=random.nextFloat()*3.2f
             val point=when(i%5) {0->floatArrayOf(-6f,y,z);1->floatArrayOf(6f,y,z);2->floatArrayOf(x,-5f,z);3->floatArrayOf(x,5f,z);else->floatArrayOf(x,y,0f)}
             point.forEach { data.putFloat(it) };data.putFloat(random.nextFloat()*255)
-        }; cloud(data.array())
+        }; cloud(data.array()); camera(mapOf("action" to "fit"))
     }
     fun close() {
         if (closed) return

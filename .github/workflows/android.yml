@@ -71,6 +71,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: |
+            adb shell settings put secure immersive_mode_confirmations confirmed
             flutter test integration_test/app_test.dart -d emulator-5554 --dart-define=SCANNER_DEMO=true
             flutter run -d emulator-5554 --debug --dart-define=SCANNER_DEMO=true --no-resident
             sleep 5
