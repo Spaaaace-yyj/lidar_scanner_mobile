@@ -101,16 +101,18 @@ keyPassword=你的密码
 
 ## 6. USB AOA 排查
 
-电脑先执行 `./scripts/install_aoa_rules.sh`；安装 `python3-usb libusb-1.0-0`。检查 `id` 包含 plugdev，首次加组后重新登录。运行服务的终端要属于同一登录用户，不用 sudo。
+电脑先执行 `./scripts/install_aoa_rules.sh`；安装 `python3-usb libusb-1.0-0`。检查 `id -nG` 包含 plugdev；已包含时不必再次注销，首次加组且未生效时重新登录或用 `newgrp plugdev` 打开新终端。运行服务的终端要属于同一登录用户，不用 sudo。
 
 ```bash
 lsusb
 /usr/bin/python3 -c "import usb.core; print([(hex(d.idVendor),hex(d.idProduct)) for d in usb.core.find(find_all=True)])"
 ```
 
-- 切换前默认识别小米 VID `2717`。若实际不是它，核实 lsusb 后 `./scripts/start_mobile_service.sh --usb-vendor 0x实际VID` 并为该设备补充 udev 权限。
+- 切换前默认识别小米 VID `2717` 和小米14实机的 `18d1:4e11`。后者在 `lsusb` 中可能显示旧名称“Google Inc. Nexus One”，不代表手机型号改变。若电脑仍仅显示 `backend ready` 而无USB阶段日志，先关闭服务，在电脑仓库执行 `git pull`、`./build.sh`、`./scripts/install_aoa_rules.sh`，拔插后重新启动手机模式。此修复无需更新手机APK。
+- 其他手机核实 `lsusb` 后，可用 `./scripts/start_mobile_service.sh --usb-vendor 0x实际VID` 覆盖探测列表，并为该设备补充udev权限。
 - 切换后应为 `18d1:2d00` / `18d1:2d01`；主机只占用 interface 0，不占用 ADB interface。
-- 无权限：重载 udev、注销重新登录、拔插；检查终端 AOA 日志。不要以 root 运行整个扫描程序。
+- 无权限：重载udev并拔插；若当前终端尚无plugdev组则重新登录或用newgrp。检查终端AOA日志，不要以root运行整个扫描程序。
+- 正常电脑日志应显示发现手机、AOA协议版本与切换请求、识别 `18d1:2d00/2d01`、打开接口0和App握手完成。停在哪一步，就保留该次启动到拔插后的完整 `[USB AOA]` 输出及 `lsusb` 输出排查。
 - 手机未弹 App/授权：先手动打开 App，点菜单“重新连接 USB”，重新拔插。检查 `android.hardware.usb.accessory` 支持：`adb shell pm list features | rg usb`。
 - 未检测到 accessory：电脑服务必须已经启动，USB-C 连接需电脑为 host，关闭 OTG 反向角色；部分线材/集线器限制角色。先用短的已知可传数据的 USB-A→C 线确认，再测试 C→C。
 - 手机能充电不代表数据/角色正确。AOA 不能保证所有 HyperOS/Android 组合都可用，以真机枚举和验收记录为准。

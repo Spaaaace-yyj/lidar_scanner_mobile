@@ -29,9 +29,11 @@ git pull
 ./scripts/install_dependencies.sh
 ./build.sh
 ./scripts/install_aoa_rules.sh
-# 首次加入 plugdev 后注销重新登录，拔插数据线
+# id -nG 已含 plugdev 则无需注销；首次加组未生效时重新登录，再拔插数据线
 ./scripts/start_mobile_service.sh
 ```
+
+小米14可能枚举为 `18d1:4e11`。若一直显示“连接你的扫描仪”且无授权提示，请更新电脑仓库、运行 `./build.sh` 并重新安装USB规则后拔插；手机APK无需为此重编译。详细判断见 [USB AOA排查](docs/BUILD_UBUNTU.md#6-usb-aoa-排查)。
 
 关闭已运行的 Qt 窗口/后台后再运行手机模式。切回桌面：在服务终端 Ctrl+C，等待保存完成，再运行 `./scripts/start_scanner.sh`。两个入口争用同一模式锁，不能同时控制设备。不要用 sudo 运行扫描服务。
 
