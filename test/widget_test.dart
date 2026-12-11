@@ -37,6 +37,17 @@ void main() {
       await tester.tap(find.byTooltip('菜单'));
       await tester.pumpAndSettle();
       expect(find.text('扫描项目'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('退出手机界面'),
+        180,
+        scrollable: find
+            .descendant(
+              of: find.byType(Drawer),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('退出手机界面'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

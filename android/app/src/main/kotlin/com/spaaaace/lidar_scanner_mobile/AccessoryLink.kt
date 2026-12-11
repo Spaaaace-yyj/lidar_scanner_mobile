@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Foreground-only accessory endpoint. Closing a phone session NEVER shuts down Ubuntu. */
 class AccessoryLink(private val context: Context, private val event: (Map<String, Any?>) -> Unit,
                     private val cloud: (ByteArray) -> Unit, private val viewEvent: (JSONObject) -> Unit) {
+    companion object { private val descriptorBusy = AtomicBoolean(false) }
     private val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
     private val main = Handler(Looper.getMainLooper())
     private val action = context.packageName + ".USB_PERMISSION"
@@ -62,12 +63,17 @@ class AccessoryLink(private val context: Context, private val event: (Map<String
             val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             usb.requestPermission(accessory, pending); state("permission", "请允许 Lidar Scanner 访问 USB 配件"); return
         }
+        if (!descriptorBusy.compareAndSet(false, true)) {
+            state("waiting", "等待旧 USB 会话释放；若持续不恢复，请拔插数据线")
+            main.postDelayed({ if (!closed && foreground) tryOpen() }, 500)
+            return
+        }
         try {
             val pfd = usb.openAccessory(accessory) ?: throw IllegalStateException("无法打开 USB 配件")
             val connection = Connection(pfd)
             active = connection; connection.start()
             state("handshaking", "USB 已打开，正在同步电脑状态")
-        } catch (e: Exception) { disconnect("USB 打开失败：${e.message}") }
+        } catch (e: Exception) { descriptorBusy.set(false); disconnect("USB 打开失败：${e.message}") }
     }
     fun send(json: String) {
         val c = active ?: throw IllegalStateException("USB 未连接")
@@ -110,6 +116,7 @@ class AccessoryLink(private val context: Context, private val event: (Map<String
         private fun workerDone() {
             if (workers.decrementAndGet() == 0) {
                 try { pfd.close() } catch (_: Exception) {}
+                descriptorBusy.set(false)
                 main.post {
                     if (active === this) {
                         active = null

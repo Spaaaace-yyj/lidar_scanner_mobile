@@ -116,6 +116,9 @@ class ScannerController extends ChangeNotifier {
         status = Map<String, dynamic>.from(data as Map);
         final selected = status['selected_project'];
         if (selected == null) project = {};
+        if (status['ros_available'] == false &&
+            (status['ros_error'] ?? '').toString().isNotEmpty)
+          error = status['ros_error'].toString();
         if ((status['error'] ?? '').toString().isNotEmpty)
           error = status['error'].toString();
       case 'projects':
