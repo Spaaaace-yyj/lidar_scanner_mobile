@@ -1,6 +1,8 @@
+import java.util.Properties
+
 pluginManagement {
     val flutterSdkPath = run {
-        val properties = java.util.Properties()
+        val properties = Properties()
         file("local.properties").inputStream().use { properties.load(it) }
         requireNotNull(properties.getProperty("flutter.sdk")) { "flutter.sdk not set in local.properties; run flutter pub get" }
     }

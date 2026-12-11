@@ -1,9 +1,11 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     id("dev.flutter.flutter-gradle-plugin")
 }
-val keyProperties = java.util.Properties()
+val keyProperties = Properties()
 val keyFile = rootProject.file("key.properties")
 if (keyFile.exists()) keyFile.inputStream().use { keyProperties.load(it) }
 android {
