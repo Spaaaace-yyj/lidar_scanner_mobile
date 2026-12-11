@@ -1,0 +1,4 @@
+{"version":"0.2.0","configurations":[
+  {"name":"小米 14 · USB AOA","request":"launch","type":"dart"},
+  {"name":"界面演示 · 合成数据","request":"launch","type":"dart","toolArgs":["--dart-define=SCANNER_DEMO=true"]}
+]}

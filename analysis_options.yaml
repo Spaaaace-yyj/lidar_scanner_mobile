@@ -1,0 +1,5 @@
+analyzer:
+  errors:
+    dead_code: error
+    unused_import: error
+    unused_local_variable: error
