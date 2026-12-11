@@ -14,11 +14,11 @@ import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
-import android.system.StructPollfd
 import org.json.JSONObject
 import java.io.FileDescriptor
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Foreground-only accessory endpoint. Closing a phone session NEVER shuts down Ubuntu. */
 class AccessoryLink(private val context: Context, private val event: (Map<String, Any?>) -> Unit,
@@ -53,7 +53,7 @@ class AccessoryLink(private val context: Context, private val event: (Map<String
     fun retry() { permissionPending = false; disconnect("正在重新连接"); tryOpen() }
     fun tryOpen() {
         if (closed || !foreground || permissionPending) return
-        active?.let { state(if (it.ready) "ready" else "handshaking", if (it.ready) "USB AOA · 已连接" else "正在同步电脑状态"); return }
+        active?.let { if (it.isClosing) { state("waiting", "等待旧 USB 会话释放；若持续不恢复，请拔插数据线"); return }; state(if (it.ready) "ready" else "handshaking", if (it.ready) "USB AOA · 已连接" else "正在同步电脑状态"); return }
         val accessory = usb.accessoryList?.firstOrNull { matches(it) }
         if (accessory == null) { state("waiting", "请用 USB 数据线连接已启动手机模式的电脑"); return }
         if (!usb.hasPermission(accessory)) {
@@ -77,7 +77,7 @@ class AccessoryLink(private val context: Context, private val event: (Map<String
         check(c.queue.offer(message)) { "USB 控制队列已满，请稍候" }
     }
     fun disconnect(message: String) {
-        val old = active; active = null; old?.close(); state("waiting", message)
+        val old = active; old?.close(); state("waiting", message)
     }
     fun close() { closed = true; disconnect("界面已关闭"); context.unregisterReceiver(receiver) }
 
@@ -88,25 +88,42 @@ class AccessoryLink(private val context: Context, private val event: (Map<String
         @Volatile var session = 0L
         @Volatile var lastReceived = System.nanoTime()
         private val fd: FileDescriptor = pfd.fileDescriptor
+        private val workers = AtomicInteger(2)
+        val isClosing get() = stopped.get()
         fun start() {
-            val flags = Os.fcntlInt(fd, OsConstants.F_GETFL, 0)
-            Os.fcntlInt(fd, OsConstants.F_SETFL, flags or OsConstants.O_NONBLOCK)
-            Thread({ readLoop() }, "aoa-read").start()
-            Thread({ writeLoop() }, "aoa-write").start()
+            // Android accessory kernels may ignore O_NONBLOCK and have no poll op.
+            // Dedicated blocking I/O workers retain the descriptor until both return.
+            queue.offer(JSONObject().put("id", 2147483643).put("method", "session.hello").put("params", JSONObject()))
+            Thread({ try { readLoop() } finally { workerDone() } }, "aoa-read").start()
+            Thread({ try { writeLoop() } finally { workerDone() } }, "aoa-write").start()
+            main.postDelayed(object : Runnable {
+                override fun run() {
+                    if (!current()) return
+                    if (System.nanoTime() - lastReceived > 8_000_000_000L) {
+                        fail(IllegalStateException("电脑心跳超时；如无法重连请拔插 USB")); return
+                    }
+                    main.postDelayed(this, 1000)
+                }
+            }, 1000)
         }
         private fun current() = !stopped.get()
-        private fun poll(events: Short): Boolean {
-            val p = StructPollfd().apply { this.fd = this@Connection.fd; this.events = events }
-            Os.poll(arrayOf(p), 200)
-            if ((p.revents.toInt() and (OsConstants.POLLHUP or OsConstants.POLLERR or OsConstants.POLLNVAL)) != 0) throw IllegalStateException("USB 链路中断")
-            return (p.revents.toInt() and events.toInt()) != 0
+        private fun workerDone() {
+            if (workers.decrementAndGet() == 0) {
+                try { pfd.close() } catch (_: Exception) {}
+                main.post {
+                    if (active === this) {
+                        active = null
+                        if (foreground && !closed) main.postDelayed({ tryOpen() }, 250)
+                    }
+                }
+            }
         }
         private fun readLoop() {
             val decoder = FrameDecoder(); val assembler = CloudAssembler(); val buffer = ByteArray(16384)
             var bytes = 0L; var stats = System.nanoTime()
             try {
                 while (current()) {
-                    if (poll(OsConstants.POLLIN.toShort())) {
+                    if (current()) {
                         val count = try { Os.read(fd, buffer, 0, buffer.size) } catch (e: ErrnoException) {
                             if (e.errno == OsConstants.EAGAIN || e.errno == OsConstants.EINTR) continue else throw e
                         }
@@ -127,7 +144,7 @@ class AccessoryLink(private val context: Context, private val event: (Map<String
                                 if (name == "view.reset") assembler.reset()
                                 if (name == "session.ready") { ready = true; state("ready", "USB AOA · 已连接") }
                                 if (name in listOf("pose", "trajectory", "view.reset")) viewEvent(json)
-                                else if (name != "heartbeat" && json.optInt("id") !in listOf(2147483645, 2147483646)) {
+                                else if (name != "heartbeat" && json.optInt("id") !in listOf(2147483643, 2147483645, 2147483646)) {
                                     main.post { if (active === this && current()) event(mapOf("type" to "message", "json" to json.toString())) }
                                 }
                             } else if (frame.session == session) {
@@ -153,11 +170,10 @@ class AccessoryLink(private val context: Context, private val event: (Map<String
                     val message = queue.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS) ?: if (ready && now - ping > 2_000_000_000L) {
                         ping = now; JSONObject().put("id", 2147483646).put("method", "ping").put("params", JSONObject())
                     } else continue
-                    val bytes = Wire.json(message, session); var offset = 0; val deadline = now + 3_000_000_000L
+                    val bytes = Wire.json(message, if (message.optString("method") == "session.hello") 0 else session); var offset = 0; val deadline = now + 3_000_000_000L
                     while (offset < bytes.size && current()) {
                         if (System.nanoTime() > deadline) throw IllegalStateException("USB 写入超时，指令结果未知，请重连查看状态")
-                        if (!poll(OsConstants.POLLOUT.toShort())) continue
-                        try {
+                                                try {
                             val n = Os.write(fd, bytes, offset, bytes.size - offset)
                             if (n <= 0) throw IllegalStateException("USB 写入失败")
                             offset += n
@@ -172,11 +188,10 @@ class AccessoryLink(private val context: Context, private val event: (Map<String
             close()
             main.post {
                 if (active === this) {
-                    active = null; state("waiting", "${error.message}；电脑继续采集")
-                    if (foreground && !closed) main.postDelayed({ tryOpen() }, 1200)
+                    state("waiting", "${error.message}；电脑继续采集")
                 }
             }
         }
-        fun close() { if (stopped.compareAndSet(false, true)) { ready = false; queue.clear(); try { pfd.close() } catch (_: Exception) {} } }
+        fun close() { if (stopped.compareAndSet(false, true)) { ready = false; queue.clear() } }
     }
 }
