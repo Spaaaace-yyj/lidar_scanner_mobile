@@ -72,4 +72,44 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     c.dispose();
   });
+  testWidgets(
+    'replay slider keeps the finger position during backend progress events',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final c = ScannerController(demo: true);
+      c.linkState = 'ready';
+      c.replay = {
+        'duration': 100.0,
+        'position': 10.0,
+        'speed': 1.0,
+        'playing': false,
+      };
+      await tester.pumpWidget(ScannerApp(controller: c));
+      await tester.pump();
+      final slider = find.byType(Slider);
+      final gesture = await tester.startGesture(tester.getCenter(slider));
+      await gesture.moveBy(const Offset(70, 0));
+      await tester.pump();
+      final dragged = tester.widget<Slider>(slider).value;
+      c.onMessage({
+        'event': 'replay',
+        'data': {
+          'duration': 100.0,
+          'position': 11.0,
+          'speed': 1.0,
+          'playing': false,
+        },
+      });
+      await tester.pump();
+      expect(tester.widget<Slider>(slider).value, dragged);
+      await gesture.up();
+      await tester.pump();
+      expect(c.replay['position'], closeTo(dragged, .1));
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+    },
+  );
 }

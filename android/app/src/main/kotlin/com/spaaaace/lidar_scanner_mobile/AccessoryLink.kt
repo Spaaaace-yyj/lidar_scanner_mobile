@@ -83,6 +83,7 @@ class AccessoryLink(private val context: Context, private val event: (Map<String
         check(c.queue.offer(message)) { "USB 控制队列已满，请稍候" }
     }
     fun disconnect(message: String) {
+        permissionPending = false
         val old = active; old?.close(); state("waiting", message)
     }
     fun close() { closed = true; disconnect("界面已关闭"); context.unregisterReceiver(receiver) }

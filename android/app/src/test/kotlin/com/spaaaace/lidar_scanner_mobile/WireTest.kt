@@ -38,4 +38,12 @@ class WireTest {
         assertNull(a.accept(Frame(3,2,1,ByteArray(20))))
         assertNull(a.accept(Frame(4,1,1,ByteArray(4))))
     }
+    @Test fun jsonPacketBoundaryIsTerminated() {
+        val data=Wire.json(JSONObject().put("v","x".repeat(484)),1)
+        assertEquals(513,data.size)
+        assertEquals(32,data.last().toInt())
+        val decoded=FrameDecoder().feed(data).single()
+        assertEquals(484,JSONObject(decoded.payload.toString(Charsets.UTF_8)).getString("v").length)
+    }
+
 }

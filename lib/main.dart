@@ -66,6 +66,7 @@ class _ScannerHomeState extends State<ScannerHome> {
   late final ScannerController c;
   final scaffold = GlobalKey<ScaffoldState>();
   double lastScale = 1;
+  double? seekValue;
   Size? lastSize;
   @override
   void initState() {
@@ -445,7 +446,10 @@ class _ScannerHomeState extends State<ScannerHome> {
         PopupMenuButton<int>(
           tooltip: '点云着色',
           icon: const Icon(Icons.palette_outlined),
-          onSelected: (v) => c.camera('style', {'color': v}),
+          onSelected: (v) {
+            setState(() => _color = v);
+            c.camera('style', {'color': v, 'size': _pointSize});
+          },
           itemBuilder: (_) => [
             const PopupMenuItem(value: 0, child: Text('按高度着色')),
             const PopupMenuItem(value: 1, child: Text('按反射强度')),
@@ -1021,18 +1025,25 @@ class _ScannerHomeState extends State<ScannerHome> {
               c.replay['playing'] == true ? Icons.pause : Icons.play_arrow,
             ),
           ),
-          Text(clock(position), style: const TextStyle(fontSize: 11)),
+          Text(
+            c.replay['rebuilding'] == true
+                ? '定位中…'
+                : clock(seekValue ?? position),
+            style: const TextStyle(fontSize: 11),
+          ),
           Expanded(
             child: Slider(
-              value: position.clamp(0, math.max(.001, duration)),
+              value: (seekValue ?? position).clamp(0, math.max(.001, duration)),
               max: math.max(.001, duration),
               onChanged: !c.linked || c.replay['rebuilding'] == true
                   ? null
                   : (value) {
-                      c.replay = {...c.replay, 'position': value};
-                      c.changed();
+                      setState(() => seekValue = value);
                     },
-              onChangeEnd: (v) => c.command('replay.seek', {'position': v}),
+              onChangeEnd: (v) {
+                setState(() => seekValue = null);
+                c.command('replay.seek', {'position': v});
+              },
             ),
           ),
           Text(clock(duration), style: const TextStyle(fontSize: 11)),
