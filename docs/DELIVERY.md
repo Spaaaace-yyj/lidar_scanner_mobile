@@ -4,6 +4,18 @@
 
 软件自动验证通过；小米 14 / HyperOS 3.0.307.0 的实际 AOA 连接、持续扫描及性能按 [真机验收清单](ACCEPTANCE.md) 现场确认。
 
+## 长时间扫描预览延迟修复 · 2026-12-11
+
+运行时代码基线：手机 [`8abec57`](https://github.com/Spaaaace-yyj/lidar_scanner_mobile/commit/8abec5792e49f4bacfe5449a408ee8ae7a77ecad)，电脑 [`47cca7a`](https://github.com/Spaaaace-yyj/lidar_scanner/commit/47cca7aa4c450db0cd8c9a652b3f37af40090c26)。本次文档提交仅补充验证记录与APK下载链接，运行时代码与上述基线一致。
+
+手机每次GLES绘制只消费最新位姿，避免旧Handler任务积压；项目重置和轨迹同步使用有界邮箱。新增地图快照更新Hz、手机接收至显示耗时，IMU明确标为观察端频率。电脑预览改为独立线程与连续点槽缓存，USB位姿/状态只保留最新值；完整数据保存绕过显示队列。
+
+[AndroidCI](https://github.com/Spaaaace-yyj/lidar_scanner_mobile/actions/runs/48803708145)已通过静态检查、7项Flutter测试、7项原生JVM测试、ARM64 debug/release APK和Android35模拟器原生GLES/横屏界面验收。[本次APK与报告](https://github.com/Spaaaace-yyj/lidar_scanner_mobile/actions/runs/48803708145/artifacts/16534546168)包含16.4MB release APK；[模拟器验证产物](https://github.com/Spaaaace-yyj/lidar_scanner_mobile/actions/runs/48803708145/artifacts/16534136179)包含截图和日志。
+
+[电脑CI](https://github.com/Spaaaace-yyj/lidar_scanner/actions/runs/48803627915)通过65项后台测试、7项构建环境测试、35万点满缓存基准、完整Humble构建、ROS关闭、Qt操作和Point-LIO/MCAP合成输入流程。开发环境快照由约171ms降至1–2ms量级，属于CPU微基准，不代表小米14实测端到端延迟。
+
+请同时更新电脑和手机，并按 [release安装说明](BUILD_UBUNTU.md#真机扫描请安装release版) 用相同路线复测至少10分钟。断开Flutter再点图标仍是debug版本；本次Android模拟器和合成测试不代替真机长时间扫描性能验证。
+
 ## 功能基线
 
 - 电脑提供两个互斥入口：Qt 桌面模式和 USB AOA 手机模式。既有 Qt、ROS 建图和项目数据保存功能继续使用同一个后台状态机。

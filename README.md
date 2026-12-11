@@ -6,7 +6,7 @@
 
 ![横屏三维界面 · Android 模拟器合成场景](docs/images/mobile-demo.jpg)
 
-软件自动验证已通过，详见 [交付记录](docs/DELIVERY.md)。[下载本版 APK 和测试报告](https://github.com/Spaaaace-yyj/lidar_scanner_mobile/actions/runs/48721544734/artifacts/16490633254)，登录 GitHub 后解压，选择 `build/app/outputs/flutter-apk/app-release.apk` 安装。截图来自软件 GPU 模拟器，真机帧率按验收清单记录。
+软件自动验证已通过，详见 [交付记录](docs/DELIVERY.md)。[下载本版 APK 和测试报告](https://github.com/Spaaaace-yyj/lidar_scanner_mobile/actions/runs/48803708145/artifacts/16534546168)，登录 GitHub 后解压，选择 `build/app/outputs/flutter-apk/app-release.apk` 安装。截图来自软件 GPU 模拟器，真机帧率按验收清单记录。
 
 ## 功能
 
