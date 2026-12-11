@@ -378,7 +378,7 @@ class _ScannerHomeState extends State<ScannerHome> {
                 ),
                 const SizedBox(width: 18),
                 Text(
-                  '${((c.status['rates'] as Map?)?['imu_hz'] as num?)?.toStringAsFixed(0) ?? '—'} Hz IMU',
+                  '${((c.status['rates'] as Map?)?['imu_hz'] as num?)?.toStringAsFixed(0) ?? '—'} Hz IMU观测',
                   style: const TextStyle(fontSize: 12, color: muted),
                 ),
                 const SizedBox(width: 18),
@@ -472,6 +472,10 @@ class _ScannerHomeState extends State<ScannerHome> {
         Text(
           '${c.metrics['points'] ?? 0} 预览点 · ${((c.metrics['fps'] as num?) ?? 0).toStringAsFixed(0)} FPS · ${(c.usbBytes / 1e6).toStringAsFixed(1)} MB/s',
           style: const TextStyle(fontSize: 11, color: muted),
+        ),
+        Text(
+          '地图 ${((c.metrics['cloud_hz'] as num?) ?? 0).toStringAsFixed(1)} Hz · 接收至显示 ${((c.metrics['cloud_wait_ms'] as num?) ?? 0).toStringAsFixed(0)} ms',
+          style: const TextStyle(fontSize: 10, color: muted),
         ),
         if (!c.fullscreen)
           const Text(

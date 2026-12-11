@@ -25,7 +25,9 @@ class CloudRenderer(registry: TextureRegistry, private val report: (Map<String, 
     val textureId: Long get() = producer.id()
     private val thread = HandlerThread("scanner-gles").apply { start() }
     private val handler = Handler(thread.looper)
-    private val pending = AtomicReference<Pair<Long, ByteArray>?>(null)
+    private data class Cloud(val generation: Long, val bytes: ByteArray, val receivedNs: Long)
+    private val pending = AtomicReference<Cloud?>(null)
+    private val viewEvents = LatestViewEvents()
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var context: EGLContext = EGL14.EGL_NO_CONTEXT
     private var surface: EGLSurface = EGL14.EGL_NO_SURFACE
@@ -37,8 +39,6 @@ class CloudRenderer(registry: TextureRegistry, private val report: (Map<String, 
     private var width = 1280; private var height = 720
     private var program = 0
     private val buffers = IntArray(4)
-    @Volatile private var viewGeneration = 0L
-    private var uploadedGeneration = -1L
     private var pointCount = 0
     private var vertexBuffer: ByteBuffer = ByteBuffer.allocateDirect(16).order(ByteOrder.LITTLE_ENDIAN)
     private var yaw = .8f; private var pitch = .7f; private var distance = 16f
@@ -50,37 +50,19 @@ class CloudRenderer(registry: TextureRegistry, private val report: (Map<String, 
     private var pathDirty = true
     private val projection = FloatArray(16); private val view = FloatArray(16); private val mvp = FloatArray(16)
     private var frames = 0; private var statsAt = System.nanoTime()
+    private var clouds = 0
+    private var lastCloudNs = 0L; private var cloudWaitMs = 0.0
+    private var lastPoseNs = 0L
     fun resize(w: Int, h: Int) {
         val ratio = min(1.0, 1600.0 / max(1, w)); val rw = max(16, (w * ratio).toInt()); val rh = max(16, (h * ratio).toInt())
         producer.setSize(rw, rh)
         handler.post { width = rw; height = rh; dropSurface() }
     }
-    fun cloud(bytes: ByteArray) { if (!closed) pending.set(viewGeneration to bytes) }
+    fun cloud(bytes: ByteArray) { if (!closed) pending.set(Cloud(viewEvents.generation, bytes, System.nanoTime())) }
     fun pause(value: Boolean) { paused = value }
     fun viewEvent(json: JSONObject) {
-        val resetGeneration = if (json.optString("event") == "view.reset") {
-            viewGeneration += 1; pending.set(null); viewGeneration
-        } else -1L
-        handler.post {
-            when (json.optString("event")) {
-                "view.reset" -> { if (uploadedGeneration < resetGeneration) pointCount = 0; path.clear(); pose = null; pathDirty = true }
-                "pose" -> {
-                    val a = json.getJSONObject("data").getJSONArray("pose")
-                    pose = FloatArray(7) { a.getDouble(it).toFloat() }
-                    if (pose!!.all { it.isFinite() }) {
-                        path.add(pose!!.copyOf(3)); if (path.size > 12000) {
-                            val thinned = path.filterIndexed { index, _ -> index % 2 == 0 }; path.clear(); path.addAll(thinned)
-                        }
-                        pathDirty = true
-                    }
-                }
-                "trajectory" -> {
-                    path.clear(); val a = json.getJSONObject("data").getJSONArray("points")
-                    for (i in 0 until min(12000, a.length())) { val v = a.getJSONArray(i); path.add(FloatArray(3) { v.getDouble(it).toFloat() }) }
-                    pathDirty = true
-                }
-            }
-        }
+        viewEvents.offer(json)
+        if (json.optString("event") == "view.reset") pending.set(null)
     }
     fun camera(args: Map<*, *>) {
         handler.post {
@@ -167,10 +149,30 @@ class CloudRenderer(registry: TextureRegistry, private val report: (Map<String, 
     }
     private fun render() {
         if (!ensureSurface()) return
-        pending.getAndSet(null)?.let { snapshot ->
-            if (snapshot.first != viewGeneration) return@let
-            val data = snapshot.second
-            uploadedGeneration = snapshot.first
+        val events = viewEvents.take()
+        if (events.reset) { pointCount = 0; path.clear(); pose = null; pathDirty = true; lastCloudNs = 0; lastPoseNs = 0 }
+        events.trajectory?.let { json ->
+            path.clear(); val a = json.getJSONObject("data").getJSONArray("points")
+            for (i in 0 until min(12000, a.length())) { val v = a.getJSONArray(i); path.add(FloatArray(3) { v.getDouble(it).toFloat() }) }
+            pathDirty = true
+        }
+        events.pose?.let { json ->
+            val a = json.getJSONObject("data").getJSONArray("pose")
+            val latest = FloatArray(7) { a.getDouble(it).toFloat() }
+            if (latest.all { it.isFinite() }) {
+                pose = latest; lastPoseNs = events.poseReceivedNs
+                path.add(latest.copyOf(3))
+                if (path.size > 12000) { val thinned = path.filterIndexed { index, _ -> index % 2 == 0 }; path.clear(); path.addAll(thinned) }
+                pathDirty = true
+            }
+        }
+        val next = pending.get()
+        // A reset/new static PCD can arrive after take(). Retain its newer
+        // generation for the next frame instead of consuming and losing it.
+        next?.takeIf { it.generation <= events.generation && pending.compareAndSet(it, null) }?.let { snapshot ->
+            if (snapshot.generation != events.generation) return@let
+            val data = snapshot.bytes
+            lastCloudNs = snapshot.receivedNs; cloudWaitMs = (System.nanoTime() - lastCloudNs) / 1e6; clouds++
             pointCount = data.size/16
             if (vertexBuffer.capacity() < data.size) vertexBuffer = ByteBuffer.allocateDirect(data.size).order(ByteOrder.LITTLE_ENDIAN)
             vertexBuffer.clear(); vertexBuffer.put(data); vertexBuffer.flip()
@@ -209,8 +211,12 @@ class CloudRenderer(registry: TextureRegistry, private val report: (Map<String, 
         if (!EGL14.eglSwapBuffers(display,surface)) { dropSurface(); return }
         frames++; val now=System.nanoTime()
         if (now-statsAt>2_000_000_000L) {
-            report(mapOf("type" to "render.stats","fps" to frames*1e9/(now-statsAt),"points" to pointCount,"width" to width,"height" to height))
-            frames=0;statsAt=now
+            report(mapOf("type" to "render.stats","fps" to frames*1e9/(now-statsAt),"points" to pointCount,"width" to width,"height" to height,
+                "cloud_hz" to clouds*1e9/(now-statsAt), "cloud_wait_ms" to cloudWaitMs,
+                "cloud_age_ms" to if (lastCloudNs == 0L) null else (now-lastCloudNs)/1e6,
+                "pose_age_ms" to if (lastPoseNs == 0L) null else (now-lastPoseNs)/1e6,
+                "replaced_poses" to viewEvents.replacedPoses))
+            frames=0;clouds=0;statsAt=now
         }
     }
     private val frame = object : Runnable {

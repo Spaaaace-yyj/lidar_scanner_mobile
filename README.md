@@ -19,6 +19,8 @@
 
 手机默认最多 80,000 预览点，电脑约 4 Hz 更新地图，渲染和手势独立运行。XYZI 二进制直接进入 Android 原生 GLES，不经 Flutter JSON/Base64。实际 FPS、MB/s 在画面左下角显示。流畅度需用实际数据和手机验收，不能用 USB 标称带宽代替性能测试。
 
+长时间大范围建图请同步更新电脑后台和本App；新版预览、USB状态及手机位姿均避免积压旧数据，画面新增地图Hz和接收至显示耗时。性能复测请使用 [release APK](docs/BUILD_UBUNTU.md#真机扫描请安装release版)：断开 `flutter run` 后再开图标仍然是debug版本。
+
 ## 第一次运行
 
 ### 1. Ubuntu 电脑

@@ -122,6 +122,26 @@ lsusb
 
 ## 7. 日常命令
 
+### 真机扫描请安装release版
+
+`flutter run` 默认安装debug APK。断开Flutter、再点手机图标，仍是同一个debug APK，不会自动变为release。性能验收建议先保存并关闭电脑手机服务，拔插恢复普通ADB连接，然后在本仓库执行：
+
+```bash
+git pull --ff-only
+flutter pub get
+flutter build apk --release --target-platform android-arm64
+adb devices
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+```
+
+安装完成后启动电脑手机模式，打开手机App并重新连接AOA。也可以用 `flutter run --release -d 手机序列号` 安装运行；AOA切换可能让调试连接断开，不代表扫描服务停止。
+
+大范围建图延迟的修复还需要电脑仓库更新后运行 `./build.sh`，仅换release不能替代该修复。新版电脑把预览移出ROS回调、USB状态/位姿保留最新值；手机渲染每帧消费最新位姿，避免旧路径积压。
+
+画面显示的FPS是重绘速度，地图Hz才是新点云实际更新率。“接收至显示”是手机收到完整点云到GPU上传之间的等待，不是完整端到端延迟。“IMU观测”是电脑观察回调频率，须与录包/真实驱动输出一起判断。
+
+### 常用检查
+
 ```bash
 dart format lib test integration_test
 flutter analyze
